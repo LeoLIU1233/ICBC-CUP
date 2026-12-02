@@ -14,6 +14,11 @@ The ICBC CUP repository was initialized by selecting the reusable custom compone
 
 The chatbot was reorganized as an ICBC CUP-maintained component. The migration also:
 
+- Replaced the previous external AI gateway integration with the Google Gemini `generateContent` API.
+- Updated the model to the stable `gemini-3.1-flash-lite` identifier.
+- Converted conversation history to Gemini's `user` and `model` content roles.
+- Updated response parsing for Gemini candidates and text parts.
+- Added handling for Gemini safety filters and free-tier rate limits.
 - Replaced manual settings saving with the WordPress Settings API.
 - Restricted conversation-history roles to `user` and `assistant`.
 - Prevented the current question from being duplicated in model history.

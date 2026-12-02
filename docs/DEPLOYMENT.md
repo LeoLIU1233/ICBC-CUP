@@ -5,7 +5,7 @@
 - WordPress 6.0+
 - PHP 8.0+
 - WordPress administrator access
-- PolyU COMP Azure OpenAI subscription key
+- Free Google AI Studio API key with access to Gemini 3.1 Flash-Lite
 - HTTPS-enabled public hosting
 
 ## Plugin Deployment
@@ -17,11 +17,13 @@
    ```
 
 2. In WordPress, open **Plugins** and activate **ICBC CUP - Nutri AI Assistant**.
-3. Open **Settings > AI Chatbot**.
-4. Enter the subscription key and save the settings.
+3. Open **Settings > Nutri AI**.
+4. Enter the Gemini API key and save the settings.
 5. Open the public website in a private browser window and test both English and Chinese messages.
 
 Do not place the API key in JavaScript, a committed configuration file, or repository secrets intended for public builds.
+
+Create or manage the key in [Google AI Studio](https://aistudio.google.com/apikey). The free tier has request and token limits, so production traffic should include monitoring and a fallback message when the quota is exhausted.
 
 ## Game Deployment
 

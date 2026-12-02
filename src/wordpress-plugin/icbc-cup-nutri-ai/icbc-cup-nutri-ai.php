@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: ICBC CUP - Nutri AI Assistant
- * Description: ICBC CUP competition build of the bilingual nutrition assistant.
- * Version: 0.1.0
+ * Description: ICBC CUP competition build of the bilingual nutrition assistant, powered by Google Gemini.
+ * Version: 0.2.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: LIU Yibo
@@ -10,11 +10,11 @@
 if (!defined('ABSPATH')) exit;
 
 add_action('admin_menu', function () {
-    add_options_page('AI Chatbot Settings', 'AI Chatbot', 'manage_options', 'kids-chatbot', 'kids_chatbot_settings_page');
+    add_options_page('Nutri AI Settings', 'Nutri AI', 'manage_options', 'icbc-cup-nutri', 'kids_chatbot_settings_page');
 });
 
 add_action('admin_init', function () {
-    register_setting('kids_chatbot_settings', 'kids_chatbot_api_key', [
+    register_setting('icbc_cup_nutri_settings', 'icbc_cup_gemini_api_key', [
         'type'              => 'string',
         'sanitize_callback' => 'sanitize_text_field',
         'default'           => '',
@@ -27,22 +27,23 @@ function kids_chatbot_settings_page() {
         wp_die(esc_html__('You do not have permission to access this page.', 'icbc-cup-nutri-ai'));
     }
 
-    $api_key = get_option('kids_chatbot_api_key', '');
+    $api_key = get_option('icbc_cup_gemini_api_key', '');
     ?>
     <div class="wrap">
         <h1>ICBC CUP | Nutri AI Assistant</h1>
-        <p>Configure the server-side connection used by the public chatbot widget.</p>
+        <p>Connect the public chatbot widget to the Google Gemini API.</p>
         <form method="post" action="options.php">
-            <?php settings_fields('kids_chatbot_settings'); ?>
+            <?php settings_fields('icbc_cup_nutri_settings'); ?>
             <table class="form-table">
                 <tr>
-                    <th scope="row">COMP OpenAI Subscription Key</th>
+                    <th scope="row">Google AI Studio API Key</th>
                     <td>
-                        <input type="password" name="kids_chatbot_api_key"
+                        <input type="password" name="icbc_cup_gemini_api_key"
                                value="<?php echo esc_attr($api_key); ?>"
-                               style="width:480px" placeholder="Paste your subscription key here..." />
+                               style="width:480px" placeholder="Paste your Gemini API key here..." />
                         <p class="description">
-                            Endpoint: <code>https://comp.azure-api.net/azure</code> | Model: <code>gpt4o-mini</code>
+                            Model: <code>gemini-3.1-flash-lite</code> |
+                            Create a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>
                         </p>
                     </td>
                 </tr>
@@ -58,7 +59,7 @@ add_action('wp_ajax_nopriv_kids_chatbot_message', 'kids_chatbot_handle_message')
 
 function kids_chatbot_handle_message() {
     check_ajax_referer('kids_chatbot_nonce', 'nonce');
-    $api_key = get_option('kids_chatbot_api_key', '');
+    $api_key = get_option('icbc_cup_gemini_api_key', '');
     if (empty($api_key)) wp_send_json_error(['message' => 'API key not configured.']);
 
     $user_message = sanitize_text_field(wp_unslash($_POST['message'] ?? ''));
@@ -76,52 +77,81 @@ function kids_chatbot_handle_message() {
 - Do not diagnose medical conditions. For severe symptoms, suspected allergies, or urgent concerns, advise the user to contact a qualified healthcare professional
 - Recommend website features: personalized recipes, fun games, progress reports, free signup at https://kids-nutrition-fun.com/login";
 
-    $messages = [['role' => 'system', 'content' => $system_prompt]];
+    $contents = [];
     foreach (array_slice($history, -6) as $h) {
         if (!is_array($h) || !isset($h['role'], $h['content'])) continue;
 
         $role = sanitize_key($h['role']);
         $content = sanitize_text_field($h['content']);
         if (in_array($role, ['user', 'assistant'], true) && $content !== '') {
-            $messages[] = ['role' => $role, 'content' => $content];
+            $contents[] = [
+                'role'  => $role === 'assistant' ? 'model' : 'user',
+                'parts' => [['text' => $content]],
+            ];
         }
     }
-    $messages[] = ['role' => 'user', 'content' => $user_message];
+    $contents[] = ['role' => 'user', 'parts' => [['text' => $user_message]]];
 
-    $endpoint = apply_filters(
-        'kids_chatbot_api_endpoint',
-        'https://comp.azure-api.net/azure/openai/deployments/gpt4o-mini/chat/completions'
-    );
+    $model = apply_filters('icbc_cup_nutri_model', 'gemini-3.1-flash-lite');
+    $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/'
+        . rawurlencode($model)
+        . ':generateContent';
+
     $response = wp_remote_post($endpoint, [
         'timeout' => 30,
-        'headers' => ['Api-key' => $api_key, 'Content-Type' => 'application/json'],
-        'body'    => wp_json_encode(['messages' => $messages, 'max_tokens' => 400, 'temperature' => 0.4]),
+        'headers' => [
+            'x-goog-api-key' => $api_key,
+            'Content-Type'   => 'application/json',
+        ],
+        'body' => wp_json_encode([
+            'systemInstruction' => [
+                'parts' => [['text' => $system_prompt]],
+            ],
+            'contents' => $contents,
+            'generationConfig' => [
+                'temperature'     => 0.4,
+                'maxOutputTokens' => 400,
+            ],
+        ]),
     ]);
 
     if (is_wp_error($response)) wp_send_json_error(['message' => 'Connection error: ' . $response->get_error_message()]);
 
     $http_code = wp_remote_retrieve_response_code($response);
     $body      = json_decode(wp_remote_retrieve_body($response), true);
+    if (!is_array($body)) $body = [];
 
     if ($http_code === 429) {
-        $msg = isset($body['message']) ? $body['message'] : '';
-        wp_send_json_error(['message' => strpos($msg, 'All tokens used') !== false ? 'API quota used up.' : 'Service busy, please retry.']);
+        wp_send_json_error(['message' => 'Gemini rate limit reached. Please wait a moment and try again.']);
     }
     if (in_array($http_code, [401, 403], true)) {
-        wp_send_json_error(['message' => 'The AI service is not configured correctly.']);
+        wp_send_json_error(['message' => 'The Gemini API key is invalid or does not have access to this model.']);
     }
     if ($http_code >= 500) {
-        wp_send_json_error(['message' => 'The AI service is temporarily unavailable. Please try again.']);
+        wp_send_json_error(['message' => 'The Gemini service is temporarily unavailable. Please try again.']);
+    }
+    if ($http_code < 200 || $http_code >= 300) {
+        wp_send_json_error(['message' => 'The Gemini request was rejected. Please verify the API key and model configuration.']);
     }
 
-    $reply = $body['choices'][0]['message']['content'] ?? '';
+    $parts = $body['candidates'][0]['content']['parts'] ?? [];
+    $reply = '';
+    foreach ($parts as $part) {
+        if (isset($part['text'])) $reply .= $part['text'];
+    }
+
+    $block_reason = $body['promptFeedback']['blockReason'] ?? '';
+    $finish_reason = $body['candidates'][0]['finishReason'] ?? '';
+    if (empty($reply) && ($block_reason || $finish_reason === 'SAFETY')) {
+        wp_send_json_error(['message' => 'This question was blocked by Gemini safety filters.']);
+    }
     if (empty($reply)) wp_send_json_error(['message' => 'No response. Please try again.']);
     wp_send_json_success(['message' => $reply]);
 }
 
 add_action('wp_enqueue_scripts', function () {
-    wp_enqueue_style('kids-chatbot-style', plugin_dir_url(__FILE__) . 'nutri-chat.css', [], '0.1.0');
-    wp_enqueue_script('kids-chatbot-script', plugin_dir_url(__FILE__) . 'nutri-chat.js', ['jquery'], '0.1.0', true);
+    wp_enqueue_style('kids-chatbot-style', plugin_dir_url(__FILE__) . 'nutri-chat.css', [], '0.2.0');
+    wp_enqueue_script('kids-chatbot-script', plugin_dir_url(__FILE__) . 'nutri-chat.js', ['jquery'], '0.2.0', true);
     wp_localize_script('kids-chatbot-script', 'kidsChatbot', [
         'ajaxUrl' => admin_url('admin-ajax.php'),
         'nonce'   => wp_create_nonce('kids_chatbot_nonce'),

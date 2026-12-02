@@ -2,7 +2,7 @@
 
 ## Secrets
 
-- The Azure OpenAI subscription key is stored in WordPress options and is editable only by administrators.
+- The Google Gemini API key is stored in WordPress options and is editable only by administrators.
 - Never commit the key to source code, screenshots, issue reports, or browser-side files.
 - Rotate the key immediately if it is exposed.
 
@@ -27,6 +27,7 @@ Nutri provides general educational information and must not be presented as a di
 - The assistant is not connected to a verified retrieval corpus.
 - Model responses are not automatically fact-checked.
 - There is no production-grade rate limit or abuse monitoring yet.
-- Quota and gateway availability depend on the PolyU COMP service.
+- Free-tier quota, rate limits, and service availability are controlled by Google.
+- Free-tier terms allow Google to use submitted content to improve its products. Do not send identifiable child information to the API without appropriate consent and a deliberate privacy assessment.
 
 These limitations should be addressed before expanding access or handling sensitive health information.

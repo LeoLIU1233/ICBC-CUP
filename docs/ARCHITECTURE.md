@@ -14,8 +14,8 @@ flowchart LR
     Browser -->|AJAX request + nonce| Plugin[Nutri WordPress plugin]
 
     WP --> DB[(MySQL content)]
-    Plugin -->|Server-side API key| Gateway[PolyU COMP Azure OpenAI gateway]
-    Gateway --> Model[GPT-4o Mini]
+    Plugin -->|Server-side API key| Gateway[Google Gemini API]
+    Gateway --> Model[Gemini 3.1 Flash-Lite]
     Model --> Gateway
     Gateway --> Plugin
     Plugin -->|Escaped response| Browser
@@ -25,20 +25,48 @@ flowchart LR
 
 The custom plugin has four responsibilities:
 
-1. Register an administrator settings page for the API subscription key.
+1. Register an administrator settings page for the Gemini API key.
 2. Render the chatbot widget on public pages.
 3. Validate browser requests through a WordPress nonce.
 4. Build the model request and return a sanitized response.
 
 The client sends only the current question and up to six recent conversation messages. The backend discards any history role other than `user` or `assistant`, appends the current user message once, and adds the system prompt.
 
-The model request uses:
+The model request uses the Gemini `generateContent` protocol:
 
-- Deployment: `gpt4o-mini`
-- Endpoint: `https://comp.azure-api.net/azure/openai/deployments/gpt4o-mini/chat/completions`
-- Authentication: server-side `Api-key` header
+- Model: `gemini-3.1-flash-lite`
+- Endpoint: `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent`
+- Authentication: server-side `x-goog-api-key` header
+- System prompt: `systemInstruction.parts[0].text`
+- Conversation history: `contents[]`, using the Gemini roles `user` and `model`
 - Response limit: 400 output tokens
 - Temperature: `0.4`
+
+The reply is assembled from all text parts returned in `candidates[0].content.parts`.
+
+The main request fields are:
+
+```json
+{
+  "systemInstruction": {
+    "parts": [
+      { "text": "You are Nutri..." }
+    ]
+  },
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        { "text": "What is a healthy lunch for a 7-year-old?" }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "temperature": 0.4,
+    "maxOutputTokens": 400
+  }
+}
+```
 
 ## Educational Games
 
@@ -64,7 +92,7 @@ Both games are self-contained HTML files with inline CSS and JavaScript.
 | --- | --- |
 | WordPress | Authentication, pages, media, recipe content, and hosting |
 | Custom plugin | Chat UI, request validation, model integration, and errors |
-| Azure OpenAI gateway | Model access, quota enforcement, and inference |
+| Google Gemini API | Model access, free-tier rate limiting, safety filtering, and inference |
 | Standalone games | Client-side educational interactions |
 | MySQL | Persistent WordPress content and settings |
 
