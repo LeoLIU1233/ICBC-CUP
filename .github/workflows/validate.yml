@@ -30,7 +30,10 @@ jobs:
           node-version: "20"
 
       - name: Validate PHP syntax
-        run: find src -name "*.php" -print0 | xargs -0 -n1 php -l
+        run: find src tests -name "*.php" -print0 | xargs -0 -n1 php -l
+
+      - name: Run RAG tests
+        run: php tests/rag_test.php
 
       - name: Validate chatbot JavaScript
         run: node --check src/wordpress-plugin/icbc-cup-nutri-ai/nutri-chat.js

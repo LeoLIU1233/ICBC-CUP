@@ -19,6 +19,10 @@ The chatbot was reorganized as an ICBC CUP-maintained component. The migration a
 - Converted conversation history to Gemini's `user` and `model` content roles.
 - Updated response parsing for Gemini candidates and text parts.
 - Added handling for Gemini safety filters and free-tier rate limits.
+- Added a bilingual BM25 retrieval layer over 12 curated nutrition documents.
+- Added grounded `[KB-n]` prompt construction, source citations, and a retrieval cache.
+- Added a failure-isolated fallback so retrieval errors do not disable the original assistant.
+- Added emergency-language safety guardrails and an automated RAG test suite.
 - Replaced manual settings saving with the WordPress Settings API.
 - Restricted conversation-history roles to `user` and `assistant`.
 - Prevented the current question from being duplicated in model history.

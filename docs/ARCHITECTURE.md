@@ -14,23 +14,47 @@ flowchart LR
     Browser -->|AJAX request + nonce| Plugin[Nutri WordPress plugin]
 
     WP --> DB[(MySQL content)]
-    Plugin -->|Server-side API key| Gateway[Google Gemini API]
+    Plugin --> Guard[Safety guardrails]
+    Guard --> Retriever[BM25 retriever]
+    Retriever --> KB[(Curated knowledge base)]
+    Retriever --> Prompt[Grounded system prompt]
+    Prompt -->|Server-side API key| Gateway[Google Gemini API]
     Gateway --> Model[Gemini 3.1 Flash-Lite]
     Model --> Gateway
     Gateway --> Plugin
-    Plugin -->|Escaped response| Browser
+    Plugin -->|Escaped response + citations| Browser
 ```
 
 ## Nutri AI Assistant
 
-The custom plugin has four responsibilities:
+The custom plugin has five responsibilities:
 
 1. Register an administrator settings page for the Gemini API key.
 2. Render the chatbot widget on public pages.
 3. Validate browser requests through a WordPress nonce.
-4. Build the model request and return a sanitized response.
+4. Retrieve relevant curated knowledge and build a grounded system prompt.
+5. Build the model request and return a sanitized response with optional source links.
 
 The client sends only the current question and up to six recent conversation messages. The backend discards any history role other than `user` or `assistant`, appends the current user message once, and adds the system prompt.
+
+## Retrieval-Augmented Generation
+
+The retrieval layer is local to the plugin and has no external database dependency:
+
+```text
+Question
+  -> bilingual tokenizer
+  -> BM25 over 12 curated documents
+  -> minimum-score filter
+  -> top four excerpts
+  -> numbered [KB-n] prompt context
+  -> Gemini
+  -> answer plus source links
+```
+
+The index lives beside the plugin in `knowledge/nutrition.json`. Retrieval is cached for five minutes using a hash of the question and knowledge-base version. If the knowledge file cannot load, retrieval throws an exception, or no document passes the threshold, the original Gemini prompt is sent without RAG context.
+
+The retrieval design, scoring formula, safety behavior, and tests are documented in [AI_SYSTEM.md](AI_SYSTEM.md).
 
 The model request uses the Gemini `generateContent` protocol:
 
@@ -91,7 +115,8 @@ Both games are self-contained HTML files with inline CSS and JavaScript.
 | Layer | Responsibility |
 | --- | --- |
 | WordPress | Authentication, pages, media, recipe content, and hosting |
-| Custom plugin | Chat UI, request validation, model integration, and errors |
+| Custom plugin | Chat UI, request validation, retrieval, grounding, model integration, and errors |
+| Knowledge base | Curated nutrition passages, bilingual retrieval tags, and source URLs |
 | Google Gemini API | Model access, free-tier rate limiting, safety filtering, and inference |
 | Standalone games | Client-side educational interactions |
 | MySQL | Persistent WordPress content and settings |
@@ -100,8 +125,11 @@ Both games are self-contained HTML files with inline CSS and JavaScript.
 
 - The API key remains on the server.
 - The chatbot limits message length and sends a bounded conversation history.
+- Retrieval returns a small bounded set of relevant documents rather than an unrestricted knowledge dump.
+- Knowledge excerpts are treated as reference data, not instructions.
+- The original Gemini flow remains available when RAG cannot provide useful context.
 - Responses are escaped before insertion into the DOM.
 - The assistant is designed for general educational guidance, not diagnosis.
 - The widget and games use responsive layouts and large interaction targets.
 
-For the next competition iteration, the architecture should add a verified nutrition knowledge source and an evaluation layer between the chatbot and the model.
+For the next competition iteration, the architecture can add a larger editorial corpus, embedding-based semantic reranking, and a formal evaluation dashboard without changing the browser or Gemini integration contracts.

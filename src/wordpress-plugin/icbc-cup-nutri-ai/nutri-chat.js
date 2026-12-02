@@ -37,6 +37,35 @@
         scrollBottom();
     }
 
+    function addSources(sources) {
+        if (!Array.isArray(sources) || sources.length === 0) return;
+
+        var sourceBox = $('<div>', { 'class': 'message bot-message source-message' });
+        var bubble = $('<div>', { 'class': 'message-bubble source-bubble' });
+        bubble.append($('<div>', { 'class': 'source-label', text: 'Sources / 资料来源' }));
+
+        sources.forEach(function (source) {
+            if (!source || !source.title || !source.url) return;
+            if (!/^https?:\/\//i.test(source.url)) return;
+
+            bubble.append(
+                $('<a>', {
+                    'class': 'source-link',
+                    href: source.url,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    text: source.title
+                })
+            );
+        });
+
+        if (bubble.children('.source-link').length > 0) {
+            sourceBox.append(bubble);
+            msgArea.append(sourceBox);
+            scrollBottom();
+        }
+    }
+
     function showTyping() {
         msgArea.append('<div class="message bot-message" id="typing-indicator"><div class="message-bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div></div>');
         scrollBottom();
@@ -63,7 +92,11 @@
         })
         .done(function(res) {
             removeTyping();
-            if (res.success) { addMessage(res.data.message, 'bot'); history.push({role:'assistant', content:res.data.message}); }
+            if (res.success) {
+                addMessage(res.data.message, 'bot');
+                addSources(res.data.sources);
+                history.push({role:'assistant', content:res.data.message});
+            }
             else { addMessage(res.data.message || 'Something went wrong.', 'bot'); }
         })
         .fail(function() { removeTyping(); addMessage('Connection error. Please check your internet.', 'bot'); })

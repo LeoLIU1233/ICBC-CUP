@@ -12,6 +12,9 @@
 - The backend accepts only `user` and `assistant` history roles.
 - Message and history content are sanitized before model submission.
 - Individual player messages are limited to 500 characters.
+- Retrieval is restricted to a reviewed local knowledge file with an explicit score threshold.
+- Knowledge-base content is labelled as reference data so it cannot silently become system instructions.
+- Only HTTP and HTTPS source URLs are returned to the browser.
 - Chat output is escaped before it is inserted into the page.
 
 ## Data and Privacy
@@ -24,8 +27,8 @@ Nutri provides general educational information and must not be presented as a di
 
 ## Known Limitations
 
-- The assistant is not connected to a verified retrieval corpus.
-- Model responses are not automatically fact-checked.
+- Knowledge retrieval is lexical rather than a guarantee of factual correctness.
+- Model responses are not independently fact-checked after generation.
 - There is no production-grade rate limit or abuse monitoring yet.
 - Free-tier quota, rate limits, and service availability are controlled by Google.
 - Free-tier terms allow Google to use submitted content to improve its products. Do not send identifiable child information to the API without appropriate consent and a deliberate privacy assessment.
