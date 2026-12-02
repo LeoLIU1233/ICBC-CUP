@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nutrition Runner Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #f0f7f0; font-family: 'Segoe UI', system-ui, sans-serif; display: flex; justify-content: center; padding: 20px; }
+  #gw { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 580px; }
+  h2.game-title { font-size: 22px; font-weight: 600; color: #2E7D32; margin-bottom: 12px; letter-spacing: 0.5px; }
+  #hud { display: flex; gap: 20px; margin-bottom: 10px; font-size: 14px; color: #555; flex-wrap: wrap; justify-content: center; }
+  #hud .hud-item { background: #fff; border: 1px solid #C8E6C9; border-radius: 8px; padding: 4px 14px; }
+  #hud .hud-item span { font-weight: 600; font-size: 16px; color: #1B5E20; }
+  #cw { position: relative; border-radius: 16px; border: 2px solid #A5D6A7; overflow: hidden; width: 100%; box-shadow: 0 4px 20px rgba(76,175,80,0.15); }
+  #gc { display: block; width: 100%; }
+  #ov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.52); border-radius: 14px; }
+  #ov h2 { color: #fff; font-size: 26px; font-weight: 700; margin: 0 0 10px; }
+  #ov p { color: rgba(255,255,255,0.88); font-size: 15px; margin: 0 0 22px; text-align: center; padding: 0 28px; white-space: pre-line; line-height: 1.7; }
+  #sbtn { background: #4CAF50; color: #fff; border: none; border-radius: 10px; padding: 12px 36px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+  #sbtn:hover { background: #388E3C; }
+  #hint { margin-top: 10px; font-size: 12px; color: #777; text-align: center; }
+  .tag { display: inline-block; background: #E8F5E9; color: #2E7D32; border-radius: 6px; padding: 2px 8px; font-size: 12px; margin: 4px 2px; }
+  .tag.bad { background: #FFEBEE; color: #C62828; }
+</style>
+</head>
+<body>
+<div id="gw">
+  <h2 class="game-title">🏃 Nutrition Runner</h2>
+  <div id="hud">
+    <div class="hud-item">Score: <span id="sv">0</span></div>
+    <div class="hud-item">Lives: <span id="lv">❤️❤️❤️</span></div>
+    <div class="hud-item">Level: <span id="lev">1</span></div>
+    <div class="hud-item">Time: <span id="tv">60</span>s</div>
+  </div>
+  <div id="cw">
+    <canvas id="gc" width="560" height="340"></canvas>
+    <div id="ov">
+      <h2 id="ot">🏃 Nutrition Runner!</h2>
+      <p id="om">Run and collect healthy food to score points!
+Avoid junk food — it costs a life!
+Missing healthy food on the ground also costs a life!</p>
+      <button id="sbtn" type="button">▶ Start Game</button>
+    </div>
+  </div>
+  <div id="hint">Space / ↑ Arrow / Tap to jump &nbsp;|&nbsp; Double jump available!</div>
+</div>
+
+<script>
+const cv = document.getElementById('gc');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const ov = document.getElementById('ov');
+const ot = document.getElementById('ot');
+const om = document.getElementById('om');
+const sb = document.getElementById('sbtn');
+
+const GROUND = H - 60;
+
+const FOODS = [
+  {e:'🍎',n:'Apple',    pts:15, good:true},
+  {e:'🥕',n:'Carrot',   pts:15, good:true},
+  {e:'🥦',n:'Broccoli', pts:20, good:true},
+  {e:'🍌',n:'Banana',   pts:15, good:true},
+  {e:'🍓',n:'Strawberry',pts:15,good:true},
+  {e:'🥑',n:'Avocado',  pts:20, good:true},
+  {e:'🫐',n:'Blueberry',pts:15,good:true},
+  {e:'🍊',n:'Orange',   pts:15, good:true},
+  {e:'🥝',n:'Kiwi',     pts:15, good:true},
+  {e:'🌽',n:'Corn',     pts:15, good:true},
+  {e:'🍔',n:'Burger',   pts:-20,good:false},
+  {e:'🍟',n:'Fries',    pts:-15,good:false},
+  {e:'🍭',n:'Candy',    pts:-10,good:false},
+  {e:'🥤',n:'Soda',     pts:-15,good:false},
+  {e:'🍩',n:'Donut',    pts:-20,good:false},
+  {e:'🍕',n:'Pizza',    pts:-15,good:false},
+];
+
+let runner, items, score, lives, level, timeLeft, running, animId, timerInt;
+let floats, bgX, groundX, cloudX, spawnTimer, spawnInt, speed, invincible, invTimer, frame;
+
+function mkRunner(){
+  return {x:90, y:GROUND, vy:0, onGround:true, jumpCount:0, frame:0, frameTick:0, squish:1};
+}
+
+function reset(){
+  runner = mkRunner();
+  items=[]; score=0; lives=3; level=1; timeLeft=60;
+  floats=[]; bgX=0; groundX=0; cloudX=0;
+  spawnTimer=0; spawnInt=120; speed=4; invincible=false; invTimer=0; frame=0;
+  updateHUD();
+}
+
+function updateHUD(){
+  document.getElementById('sv').textContent = score;
+  document.getElementById('lv').textContent = '❤️'.repeat(Math.max(0,lives));
+  document.getElementById('lev').textContent = level;
+  document.getElementById('tv').textContent = timeLeft;
+}
+
+function jump(){
+  if(!running) return;
+  if(runner.jumpCount < 2){
+    runner.vy = runner.jumpCount === 0 ? -13 : -10;
+    runner.onGround = false;
+    runner.jumpCount++;
+    runner.squish = 1.3;
+  }
+}
+
+function spawnFood(){
+  const f = FOODS[Math.floor(Math.random()*FOODS.length)];
+  const floaty = f.good && Math.random()<0.45;
+  items.push({
+    ...f,
+    x: W+20,
+    y: floaty ? GROUND - 55 - Math.random()*35 : GROUND,
+    floaty, size:36, collected:false, hit:false
+  });
+}
+
+function drawRunner(r){
+  const x=r.x, y=r.y;
+  const sy = r.squish > 1 ? r.squish : 1/r.squish;
+  const sx = r.squish > 1 ? 1/r.squish : r.squish;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
+
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 14, 5, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.15)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.roundRect(-11,-38,22,24,5);
+  ctx.fillStyle='#1565C0';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(2,-46,12,0,Math.PI*2);
+  ctx.fillStyle='#FFCC80';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(2,-54,8,Math.PI,0);
+  ctx.fillStyle='#5D4037';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(7,-46,2,0,Math.PI*2);
+  ctx.fillStyle='#333';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(7,-42,3,0,Math.PI,false);
+  ctx.strokeStyle='#555';
+  ctx.lineWidth=1.5;
+  ctx.stroke();
+
+  const armSwing = r.onGround ? Math.sin(r.frame*0.5)*18 : -20;
+  ctx.save(); ctx.translate(-11,-28); ctx.rotate((armSwing+10)*Math.PI/180);
+  ctx.beginPath(); ctx.roundRect(-4,0,8,16,3); ctx.fillStyle='#FFCC80'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(11,-28); ctx.rotate((-armSwing+10)*Math.PI/180);
+  ctx.beginPath(); ctx.roundRect(-4,0,8,16,3); ctx.fillStyle='#FFCC80'; ctx.fill(); ctx.restore();
+
+  const legSwing = r.onGround ? Math.sin(r.frame*0.5)*25 : 10;
+  ctx.save(); ctx.translate(-6,-14); ctx.rotate(legSwing*Math.PI/180);
+  ctx.beginPath(); ctx.roundRect(-5,0,10,20,3); ctx.fillStyle='#1976D2'; ctx.fill();
+  ctx.beginPath(); ctx.roundRect(-6,18,13,7,3); ctx.fillStyle='#fff'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(6,-14); ctx.rotate(-legSwing*Math.PI/180);
+  ctx.beginPath(); ctx.roundRect(-5,0,10,20,3); ctx.fillStyle='#1976D2'; ctx.fill();
+  ctx.beginPath(); ctx.roundRect(-6,18,13,7,3); ctx.fillStyle='#fff'; ctx.fill(); ctx.restore();
+
+  ctx.font='bold 9px sans-serif';
+  ctx.fillStyle='#fff';
+  ctx.textAlign='center';
+  ctx.fillText('1',0,-28);
+  ctx.restore();
+}
+
+function drawItem(it){
+  ctx.save();
+  ctx.font = it.size+'px serif';
+  ctx.textAlign='center';
+  ctx.textBaseline='bottom';
+  ctx.fillText(it.e, it.x, it.y+4);
+
+  const label = (it.good?'+':'')+it.pts+' '+it.n;
+  ctx.font='bold 11px sans-serif';
+  const tw = ctx.measureText(label).width;
+  const bx = it.x - tw/2 - 5;
+  const by = it.y - it.size - 22;
+  ctx.fillStyle = it.good ? '#E8F5E9' : '#FFEBEE';
+  ctx.beginPath(); ctx.roundRect(bx, by, tw+10, 18, 4); ctx.fill();
+  ctx.strokeStyle = it.good ? '#4CAF50' : '#EF5350';
+  ctx.lineWidth=1; ctx.stroke();
+  ctx.fillStyle = it.good ? '#2E7D32' : '#C62828';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(label, it.x, by+9);
+  ctx.restore();
+}
+
+function drawBG(){
+  ctx.fillStyle='#E3F2FD';
+  ctx.fillRect(0,0,W,H);
+
+  ctx.beginPath(); ctx.arc(W-60,50,28,0,Math.PI*2);
+  ctx.fillStyle='#FFF176'; ctx.fill();
+  ctx.strokeStyle='#FDD835'; ctx.lineWidth=2; ctx.stroke();
+
+  [[cloudX%W-100,40],[(cloudX+220)%W-100,60],[(cloudX+420)%W-100,30]].forEach(([cx,cy])=>{
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(cx,cy,22,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx+28,cy+4,18,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx-20,cy+6,16,0,Math.PI*2); ctx.fill();
+  });
+
+  ctx.fillStyle='#C8E6C9';
+  ctx.beginPath(); ctx.moveTo(0,GROUND+10);
+  for(let i=0;i<=W;i+=60) ctx.quadraticCurveTo(i+30,(GROUND+10)-30-Math.sin(i*0.04+bgX*0.005)*15,i+60,GROUND+10);
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle='#8BC34A'; ctx.fillRect(0,GROUND+10,W,H-GROUND-10);
+  const gw=80;
+  ctx.fillStyle='#AED581';
+  for(let i=(-groundX%gw);i<W+gw;i+=gw){ ctx.fillRect(i,GROUND+10,gw/2,8); }
+
+  ctx.strokeStyle='#558B2F'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(0,GROUND+10); ctx.lineTo(W,GROUND+10); ctx.stroke();
+
+  ctx.fillStyle='#D7CCC8'; ctx.fillRect(0,GROUND+2,W,12);
+  const dw=40;
+  for(let i=(-groundX%(dw*2));i<W+dw*2;i+=dw*2){
+    ctx.fillStyle='#BCAAA4'; ctx.fillRect(i,GROUND+5,dw,6);
+  }
+}
+
+function drawFloats(){
+  floats.forEach(f=>{
+    ctx.save(); ctx.globalAlpha=f.a;
+    ctx.font='600 16px sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle=f.pts>0?'#2E7D32':'#C62828';
+    ctx.fillText((f.pts>0?'+':'')+f.pts, f.x, f.y);
+    ctx.restore();
+  });
+}
+
+function checkCollide(r, it){
+  const rx=r.x, ry=r.y-40, rw=22, rh=58;
+  const iw=it.size*0.7, ih=it.size;
+  const ix=it.x-iw/2, iy=it.y-ih;
+  return rx-rw/2 < ix+iw && rx+rw/2 > ix && ry < iy+ih && ry+rh > iy;
+}
+
+function loop(){
+  if(!running) return;
+  frame++;
+  bgX+=speed*0.3; groundX+=speed; cloudX+=0.4;
+
+  runner.vy += 0.6;
+  runner.y += runner.vy;
+  if(runner.y >= GROUND){ runner.y=GROUND; runner.vy=0; runner.onGround=true; runner.jumpCount=0; }
+  if(runner.onGround){ runner.frameTick++; if(runner.frameTick%3===0) runner.frame++; }
+  runner.squish += (1-runner.squish)*0.25;
+
+  if(invincible){ invTimer--; if(invTimer<=0) invincible=false; }
+
+  spawnTimer++;
+  if(spawnTimer >= spawnInt){ spawnTimer=0; spawnFood(); }
+
+  items.forEach(it=>{ it.x-=speed; });
+
+  items = items.filter(it=>{
+    if(!it.collected && !it.hit && checkCollide(runner,it)){
+      if(it.good){
+        score+=it.pts;
+        floats.push({x:it.x,y:it.y-40,pts:it.pts,a:1,vy:-1.8});
+        it.collected=true;
+      } else {
+        if(!invincible){
+          lives--;
+          invincible=true; invTimer=90;
+          floats.push({x:it.x,y:it.y-40,pts:it.pts,a:1,vy:-1.8});
+          if(lives<=0){ endGame(); return false; }
+        }
+        it.hit=true;
+      }
+      return false;
+    }
+    if(it.x < -40){
+      if(it.good && !it.floaty && !it.collected){
+        lives--;
+        floats.push({x:60,y:GROUND-30,pts:-5,a:1,vy:-1.8});
+        if(lives<=0){ endGame(); return false; }
+      }
+      return false;
+    }
+    return true;
+  });
+
+  floats.forEach(f=>{ f.y+=f.vy; f.a-=0.02; });
+  floats=floats.filter(f=>f.a>0);
+
+  if(frame%600===0){ level++; speed=Math.min(10,speed+0.6); spawnInt=Math.max(60,spawnInt-10); }
+
+  drawBG();
+  items.forEach(drawItem);
+  if(!invincible || Math.floor(frame/5)%2===0) drawRunner(runner);
+  drawFloats();
+
+  ctx.font='12px sans-serif'; ctx.fillStyle='rgba(80,80,80,0.6)'; ctx.textAlign='left';
+  ctx.fillText('Collect healthy food! Avoid junk food!', 8, 18);
+
+  updateHUD();
+  animId=requestAnimationFrame(loop);
+}
+
+function endGame(){
+  running=false;
+  clearInterval(timerInt);
+  cancelAnimationFrame(animId);
+  ov.style.display='flex';
+  ot.textContent = lives<=0 ? '💀 Game Over!' : '⏰ Time Up!';
+  const msg = score>=150?'Amazing! You love healthy food! 🥗':score>=80?'Good job! Keep eating healthy! 💪':'Keep practicing and eat more veggies! 🥦';
+  om.textContent = `Final score: ${score} pts\n${msg}`;
+  sb.textContent='▶ Play Again';
+}
+
+function startGame(){
+  reset();
+  ov.style.display='none';
+  running=true;
+  timerInt=setInterval(()=>{
+    if(!running) return;
+    timeLeft--;
+    if(timeLeft<=0) endGame();
+  },1000);
+  animId=requestAnimationFrame(loop);
+}
+
+sb.addEventListener('click', startGame);
+document.addEventListener('keydown', e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); jump(); }
+});
+cv.addEventListener('click', jump);
+cv.addEventListener('touchstart', e=>{ e.preventDefault(); jump(); },{passive:false});
+</script>
+</body>
+</html>

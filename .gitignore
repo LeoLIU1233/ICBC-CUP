@@ -1,0 +1,27 @@
+# Secrets and local configuration
+.env
+.env.*
+*.key
+wp-config.php
+
+# WordPress runtime files
+wp-content/
+wp-admin/
+wp-includes/
+uploads/
+*.zip
+*.sql
+*.log
+php_errorlog
+
+# Development tooling
+node_modules/
+vendor/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Build output
+dist/
+build/

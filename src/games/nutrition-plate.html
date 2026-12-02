@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nutrition Plate Game</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#f0faf8;font-family:'Segoe UI',system-ui,sans-serif;padding:12px;}
+#pg{width:100%;max-width:720px;margin:0 auto;}
+h2.gtitle{text-align:center;font-size:18px;font-weight:700;color:#2E7D32;margin-bottom:10px;}
+#topbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;}
+.stat{background:#fff;border:1px solid #C8E6C9;border-radius:8px;padding:4px 14px;font-size:13px;color:#555;}
+.stat b{font-size:15px;font-weight:600;color:#1B5E20;}
+#arena{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+#food-bank{background:#fff;border:1px solid #e0e0e0;border-radius:12px;padding:12px;}
+#food-bank h3{font-size:12px;font-weight:600;color:#999;margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px;}
+#foods{display:flex;flex-wrap:wrap;gap:6px;min-height:50px;}
+.food{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1.5px solid #ddd;border-radius:20px;padding:5px 10px;font-size:12px;cursor:grab;transition:transform .15s,opacity .15s,border-color .15s;}
+.food:hover{border-color:#4CAF50;}
+.food:active{cursor:grabbing;transform:scale(1.08);}
+.food.dragging{opacity:.35;}
+.food-emoji{font-size:16px;line-height:1;}
+#plate-area{display:flex;flex-direction:column;gap:8px;}
+#plate-wrap{position:relative;width:100%;aspect-ratio:1;max-width:260px;margin:0 auto;}
+#plate-svg{width:100%;height:100%;}
+.zone-overlay{position:absolute;border-radius:50%;cursor:pointer;transition:background .2s;}
+.zone-overlay.drag-over{background:rgba(255,255,255,0.28)!important;outline:2px dashed rgba(255,255,255,0.7);}
+#z-grains{left:41%;top:2%;width:18%;height:30%;}
+#z-protein{left:61%;top:19%;width:36%;height:38%;}
+#z-veggies{left:61%;top:55%;width:36%;height:38%;}
+#z-fruits{left:28%;top:72%;width:44%;height:26%;}
+#z-dairy{left:3%;top:55%;width:36%;height:38%;}
+#z-snacks{left:3%;top:19%;width:36%;height:38%;}
+#score-bar{background:#fff;border:1px solid #e0e0e0;border-radius:10px;padding:10px 12px;}
+#score-bar h4{font-size:11px;color:#aaa;margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;}
+.group-row{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.group-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.group-name{font-size:11px;color:#666;width:56px;flex-shrink:0;}
+.group-bar-bg{flex:1;height:6px;background:#f0f0f0;border-radius:3px;}
+.group-bar-fill{height:6px;border-radius:3px;transition:width .4s;}
+.group-count{font-size:11px;color:#aaa;width:18px;text-align:right;}
+#msg{min-height:32px;text-align:center;font-size:13px;color:#555;padding:4px 10px;line-height:1.5;margin-top:6px;}
+#btn-row{display:flex;gap:8px;justify-content:center;margin-top:6px;}
+button{padding:8px 20px;border-radius:8px;border:1px solid #ddd;background:#fff;color:#333;font-size:13px;cursor:pointer;font-weight:500;transition:background .15s;}
+button:hover{background:#f5f5f5;}
+button.primary{background:#4CAF50;color:#fff;border-color:#4CAF50;}
+button.primary:hover{background:#388E3C;}
+#result-panel{display:none;text-align:center;padding:24px 16px;background:#f0faf8;border-radius:16px;border:1px solid #A5D6A7;margin-top:10px;}
+#result-panel h2{font-size:20px;font-weight:700;color:#2E7D32;margin-bottom:8px;}
+#result-panel p{font-size:13px;color:#555;margin-bottom:14px;line-height:1.75;white-space:pre-line;}
+#arena-wrap{position:relative;}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.48);border-radius:12px;z-index:10;}
+#overlay h2{color:#fff;font-size:18px;font-weight:700;margin-bottom:8px;}
+#overlay p{color:rgba(255,255,255,0.85);font-size:12px;text-align:center;padding:0 16px;line-height:1.7;margin-bottom:16px;}
+#overlay button{background:#4CAF50;color:#fff;border:none;padding:9px 28px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;}
+#overlay button:hover{background:#388E3C;}
+@media(max-width:500px){
+  #arena{grid-template-columns:1fr;}
+  #plate-wrap{max-width:220px;}
+}
+</style>
+</head>
+<body>
+<div id="pg">
+  <h2 class="gtitle">&#x1F37D;&#xFE0F; Nutrition Plate Builder</h2>
+  <div id="topbar">
+    <div class="stat">Score: <b id="sv">0</b></div>
+    <div class="stat">Time: <b id="tv">90</b>s</div>
+    <div class="stat">Round: <b id="rv">1</b> / 3</div>
+  </div>
+
+  <div id="arena-wrap">
+    <div id="arena">
+      <div id="food-bank">
+        <h3>Foods — drag to plate</h3>
+        <div id="foods"></div>
+      </div>
+
+      <div id="plate-area">
+        <div id="plate-wrap">
+          <svg id="plate-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="100" cy="100" r="98" fill="#f5f5f0" stroke="#ddd" stroke-width="1.5"/>
+            <path d="M100,100 L100,2 A98,98 0 0,1 184,51 Z" fill="#FFF9C4" stroke="#fff" stroke-width="2"/>
+            <path d="M100,100 L184,51 A98,98 0 0,1 184,149 Z" fill="#FFCCBC" stroke="#fff" stroke-width="2"/>
+            <path d="M100,100 L184,149 A98,98 0 0,1 100,198 Z" fill="#C8E6C9" stroke="#fff" stroke-width="2"/>
+            <path d="M100,100 L100,198 A98,98 0 0,1 16,149 Z" fill="#B3E5FC" stroke="#fff" stroke-width="2"/>
+            <path d="M100,100 L16,149 A98,98 0 0,1 16,51 Z" fill="#F8BBD9" stroke="#fff" stroke-width="2"/>
+            <path d="M100,100 L16,51 A98,98 0 0,1 100,2 Z" fill="#E1BEE7" stroke="#fff" stroke-width="2"/>
+            <circle cx="100" cy="100" r="19" fill="#fff" stroke="#ddd" stroke-width="1.5"/>
+            <text x="100" y="97" text-anchor="middle" font-size="7" fill="#bbb">My</text>
+            <text x="100" y="107" text-anchor="middle" font-size="7" fill="#bbb">Plate</text>
+            <text x="100" y="28" text-anchor="middle" font-size="8" fill="#F57F17" font-weight="600">Grains</text>
+            <text x="163" y="76" text-anchor="middle" font-size="8" fill="#BF360C" font-weight="600">Protein</text>
+            <text x="163" y="140" text-anchor="middle" font-size="8" fill="#1B5E20" font-weight="600">Veggies</text>
+            <text x="100" y="180" text-anchor="middle" font-size="8" fill="#01579B" font-weight="600">Fruits</text>
+            <text x="37" y="155" text-anchor="middle" font-size="8" fill="#880E4F" font-weight="600">Dairy</text>
+            <text x="37" y="68" text-anchor="middle" font-size="8" fill="#4A148C" font-weight="600">Snacks</text>
+          </svg>
+          <div id="z-grains" class="zone-overlay"></div>
+          <div id="z-protein" class="zone-overlay"></div>
+          <div id="z-veggies" class="zone-overlay"></div>
+          <div id="z-fruits" class="zone-overlay"></div>
+          <div id="z-dairy" class="zone-overlay"></div>
+          <div id="z-snacks" class="zone-overlay"></div>
+        </div>
+        <div id="score-bar">
+          <h4>Plate Balance</h4>
+          <div id="group-bars"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="overlay">
+      <h2>&#x1F37D;&#xFE0F; Nutrition Plate Builder!</h2>
+      <p>Drag foods into the correct section of MyPlate.<br>Balance all food groups to earn bonus points!<br>Keep junk food off your plate!</p>
+      <button id="ov-start" type="button">&#x25B6; Start Game</button>
+    </div>
+  </div>
+
+  <div id="msg">Drag a food to the matching section!</div>
+  <div id="btn-row">
+    <button class="primary" id="check-btn" type="button" style="display:none">Check My Plate</button>
+    <button id="next-btn" type="button" style="display:none">Next Round &#x2192;</button>
+  </div>
+  <div id="result-panel">
+    <h2 id="rp-title">Result</h2>
+    <p id="rp-msg"></p>
+    <button class="primary" id="rp-btn" type="button">&#x21BA; Play Again</button>
+  </div>
+</div>
+
+<script>
+(function(){
+var GROUPS=[
+  {id:'grains', name:'Grains',  color:'#F9A825',target:2},
+  {id:'protein',name:'Protein', color:'#E64A19',target:2},
+  {id:'veggies',name:'Veggies', color:'#388E3C',target:2},
+  {id:'fruits', name:'Fruits',  color:'#1976D2',target:2},
+  {id:'dairy',  name:'Dairy',   color:'#C2185B',target:1},
+  {id:'snacks', name:'Snacks',  color:'#7B1FA2',target:0},
+];
+var FOOD_DB=[
+  {e:'🍞',n:'Bread',g:'grains'},{e:'🍚',n:'Rice',g:'grains'},
+  {e:'🥐',n:'Croissant',g:'grains'},{e:'🌾',n:'Oats',g:'grains'},
+  {e:'🥨',n:'Pretzel',g:'grains'},{e:'🌮',n:'Tortilla',g:'grains'},
+  {e:'🍗',n:'Chicken',g:'protein'},{e:'🥚',n:'Egg',g:'protein'},
+  {e:'🐟',n:'Fish',g:'protein'},{e:'🥜',n:'Peanuts',g:'protein'},
+  {e:'🫘',n:'Beans',g:'protein'},{e:'🥩',n:'Steak',g:'protein'},
+  {e:'🥦',n:'Broccoli',g:'veggies'},{e:'🥕',n:'Carrot',g:'veggies'},
+  {e:'🌽',n:'Corn',g:'veggies'},{e:'🥬',n:'Lettuce',g:'veggies'},
+  {e:'🍅',n:'Tomato',g:'veggies'},{e:'🥒',n:'Cucumber',g:'veggies'},
+  {e:'🍎',n:'Apple',g:'fruits'},{e:'🍌',n:'Banana',g:'fruits'},
+  {e:'🍓',n:'Strawberry',g:'fruits'},{e:'🍊',n:'Orange',g:'fruits'},
+  {e:'🍇',n:'Grapes',g:'fruits'},{e:'🍑',n:'Peach',g:'fruits'},
+  {e:'🥛',n:'Milk',g:'dairy'},{e:'🧀',n:'Cheese',g:'dairy'},{e:'🍦',n:'Yogurt',g:'dairy'},
+  {e:'🍔',n:'Burger',g:'snacks'},{e:'🍟',n:'Fries',g:'snacks'},
+  {e:'🍭',n:'Candy',g:'snacks'},{e:'🍩',n:'Donut',g:'snacks'},
+  {e:'🥤',n:'Soda',g:'snacks'},{e:'🍕',n:'Pizza',g:'snacks'},
+];
+
+var plate={grains:0,protein:0,veggies:0,fruits:0,dairy:0,snacks:0};
+var score=0,timeLeft=90,running=false,round=1,timerInt=null;
+var dragFood=null,dragEl=null;
+
+function q(id){return document.getElementById(id);}
+function shuffle(a){var b=[...a];for(var i=b.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=b[i];b[i]=b[j];b[j]=t;}return b;}
+
+function renderFoods(){
+  var count=9+round*2;
+  var pool=shuffle(FOOD_DB).slice(0,count);
+  var el=q('foods');el.innerHTML='';
+  pool.forEach(function(f){
+    var d=document.createElement('div');
+    d.className='food';d.draggable=true;
+    d.dataset.group=f.g;
+    d.innerHTML='<span class="food-emoji">'+f.e+'</span><span>'+f.n+'</span>';
+    d.addEventListener('dragstart',function(){dragFood=f;dragEl=d;setTimeout(function(){d.classList.add('dragging');},0);});
+    d.addEventListener('dragend',function(){d.classList.remove('dragging');});
+    d.addEventListener('touchstart',function(){dragFood=f;dragEl=d;d.style.opacity='0.35';},{passive:true});
+    el.appendChild(d);
+  });
+}
+
+function renderBars(){
+  var el=q('group-bars');el.innerHTML='';
+  GROUPS.forEach(function(g){
+    var c=plate[g.id]||0;
+    var pct=Math.min(100,c*33);
+    var ok=g.id==='snacks'?c===0:c>=g.target;
+    el.innerHTML+='<div class="group-row">'+
+      '<div class="group-dot" style="background:'+g.color+'"></div>'+
+      '<div class="group-name">'+g.name+'</div>'+
+      '<div class="group-bar-bg"><div class="group-bar-fill" style="width:'+pct+'%;background:'+(ok?'#4CAF50':g.color)+'"></div></div>'+
+      '<div class="group-count">'+c+'</div></div>';
+  });
+}
+
+function setupZones(){
+  GROUPS.forEach(function(g){
+    var z=document.getElementById('z-'+g.id);
+    if(!z)return;
+    z.addEventListener('dragover',function(e){e.preventDefault();z.classList.add('drag-over');});
+    z.addEventListener('dragleave',function(){z.classList.remove('drag-over');});
+    z.addEventListener('drop',function(e){e.preventDefault();z.classList.remove('drag-over');if(dragFood&&dragEl)dropFood(dragFood,dragEl,g.id);});
+  });
+}
+
+function dropFood(food,el,zoneId){
+  if(!running)return;
+  var correct=food.g===zoneId;
+  if(zoneId==='snacks'&&food.g!=='snacks'){q('msg').textContent='That\'s not a snack! '+food.n+' belongs to '+food.g+'.';return;}
+  if(!correct&&zoneId!=='snacks'){q('msg').textContent='Hmm! '+food.n+' belongs to '+food.g+', not '+zoneId+'!';return;}
+  plate[zoneId]=(plate[zoneId]||0)+1;
+  if(correct&&zoneId!=='snacks'){score+=15;}else{score=Math.max(0,score-5);}
+  q('sv').textContent=score;
+  el.remove();
+  q('msg').textContent=zoneId==='snacks'?'Junk food! Keep it off the plate. -5 pts.':'Great! '+food.n+' in '+zoneId+'! +15 pts!';
+  renderBars();
+  if(q('foods').children.length===0)setTimeout(function(){checkPlate(true);},500);
+}
+
+function checkPlate(auto){
+  var balanced=true;var fb=[];
+  GROUPS.forEach(function(g){
+    var c=plate[g.id]||0;
+    if(g.id==='snacks'&&c>0){balanced=false;fb.push('Too many snacks ('+c+'). Keep snacks off!');}
+    else if(g.id!=='snacks'&&c<g.target){balanced=false;fb.push('Need more '+g.name+' (have '+c+', need '+g.target+')');}
+  });
+  if(balanced){score+=50;q('sv').textContent=score;q('msg').textContent='Perfect plate! Balanced! +50 bonus!';}
+  else{q('msg').textContent=fb[0]||'Keep balancing!';}
+  if(round>=3){setTimeout(function(){endGame();},1200);}
+  else{q('check-btn').style.display='none';q('next-btn').style.display='inline-block';}
+}
+
+function nextRound(){
+  round++;
+  plate={grains:0,protein:0,veggies:0,fruits:0,dairy:0,snacks:0};
+  q('rv').textContent=round;
+  q('next-btn').style.display='none';
+  q('check-btn').style.display='inline-block';
+  renderFoods();renderBars();
+  q('msg').textContent='Round '+round+' — build an even better plate!';
+}
+
+function endGame(){
+  clearInterval(timerInt);running=false;
+  q('check-btn').style.display='none';q('next-btn').style.display='none';
+  var rp=q('result-panel');rp.style.display='block';
+  q('rp-title').textContent=score>=250?'Nutrition Champion!':score>=150?'Well Done!':'Keep Practicing!';
+  q('rp-msg').textContent='Final score: '+score+' points\n'+(score>=250?'You built 3 perfectly balanced meals!':score>=150?'Great nutrition knowledge!':'Try again for a better score!');
+}
+
+function startGame(){
+  score=0;round=1;timeLeft=90;running=true;
+  plate={grains:0,protein:0,veggies:0,fruits:0,dairy:0,snacks:0};
+  q('sv').textContent=0;q('rv').textContent=1;q('tv').textContent=90;
+  q('check-btn').style.display='inline-block';
+  q('next-btn').style.display='none';
+  q('result-panel').style.display='none';
+  q('overlay').style.display='none';
+  q('msg').textContent='Drag food into the right section of the plate!';
+  renderFoods();renderBars();
+  clearInterval(timerInt);
+  timerInt=setInterval(function(){timeLeft--;q('tv').textContent=timeLeft;if(timeLeft<=0){clearInterval(timerInt);endGame();}},1000);
+}
+
+q('ov-start').addEventListener('click',startGame);
+q('check-btn').addEventListener('click',function(){checkPlate(false);});
+q('next-btn').addEventListener('click',nextRound);
+q('rp-btn').addEventListener('click',startGame);
+setupZones();renderBars();
+
+document.addEventListener('touchmove',function(e){
+  if(!dragFood)return;
+  var t=e.touches[0];
+  var el=document.elementFromPoint(t.clientX,t.clientY);
+  document.querySelectorAll('.zone-overlay').forEach(function(z){z.classList.remove('drag-over');});
+  if(el&&el.classList.contains('zone-overlay'))el.classList.add('drag-over');
+},{passive:true});
+document.addEventListener('touchend',function(e){
+  if(!dragFood||!dragEl)return;
+  var t=e.changedTouches[0];
+  var el=document.elementFromPoint(t.clientX,t.clientY);
+  if(el&&el.classList.contains('zone-overlay')){dropFood(dragFood,dragEl,el.id.replace('z-',''));}
+  if(dragEl)dragEl.style.opacity='1';
+  dragFood=null;dragEl=null;
+  document.querySelectorAll('.zone-overlay').forEach(function(z){z.classList.remove('drag-over');});
+});
+})();
+</script>
+</body>
+</html>
